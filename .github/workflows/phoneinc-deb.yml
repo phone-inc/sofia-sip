@@ -1,0 +1,46 @@
+name: Phone.inc Debian package
+
+on:
+  push:
+    branches:
+      - "phoneinc/**"
+    tags:
+      - "phoneinc-*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    name: bookworm arm64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build packages
+        run: |
+          docker build \
+            --file .github/docker/debian/bookworm/arm64v8/Dockerfile \
+            --build-arg MAINTAINER_NAME="Phone.inc" \
+            --build-arg MAINTAINER_EMAIL="packages@phone.inc" \
+            --build-arg BUILD_NUMBER="phoneinc${{ github.run_number }}" \
+            --build-arg GIT_SHA="$(git rev-parse --short=10 HEAD)" \
+            --output type=local,dest=out \
+            .
+          cd out
+          sha256sum *.deb | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sofia-sip-bookworm-arm64
+          path: out/
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/phoneinc-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" out/*.deb out/SHA256SUMS --title "${{ github.ref_name }}" --notes "sofia-sip $(dpkg-parsechangelog --show-field Version | cut -f1 -d-) with Phone.inc patches, Debian bookworm arm64."
