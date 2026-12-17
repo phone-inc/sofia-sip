@@ -9,24 +9,26 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   deb:
-    name: bookworm arm64
-    runs-on: ubuntu-24.04-arm
+    name: bookworm amd64
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 3490e3d042e379e3a85df768112e0797ef25c634
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Build packages
         run: |
           docker build \
-            --file .github/docker/debian/bookworm/arm64v8/Dockerfile \
+            --file .github/docker/debian/bookworm/amd64/Dockerfile \
             --build-arg MAINTAINER_NAME="Phone.inc" \
             --build-arg MAINTAINER_EMAIL="packages@phone.inc" \
-            --build-arg BUILD_NUMBER="phoneinc${{ github.run_number }}" \
+            --build-arg BUILD_NUMBER="phoneinc3" \
             --build-arg GIT_SHA="$(git rev-parse --short=10 HEAD)" \
             --output type=local,dest=out \
             .
@@ -35,7 +37,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sofia-sip-bookworm-arm64
+          name: sofia-sip-bookworm-amd64
           path: out/
           if-no-files-found: error
 
