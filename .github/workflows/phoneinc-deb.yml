@@ -3,6 +3,7 @@ name: Phone.inc Debian package
 on:
   push:
     branches:
+      - master
       - "phoneinc/**"
     tags:
       - "phoneinc-*"
