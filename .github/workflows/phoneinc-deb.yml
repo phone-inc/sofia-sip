@@ -9,38 +9,62 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   deb:
-    name: bookworm arm64
-    runs-on: ubuntu-24.04-arm
+    name: bookworm ${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            directory: arm64v8
+          - arch: amd64
+            runner: ubuntu-24.04
+            directory: amd64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Build packages
         run: |
           docker build \
-            --file .github/docker/debian/bookworm/arm64v8/Dockerfile \
+            --file .github/docker/debian/bookworm/${{ matrix.directory }}/Dockerfile \
             --build-arg MAINTAINER_NAME="Phone.inc" \
             --build-arg MAINTAINER_EMAIL="packages@phone.inc" \
             --build-arg BUILD_NUMBER="phoneinc${{ github.run_number }}" \
             --build-arg GIT_SHA="$(git rev-parse --short=10 HEAD)" \
             --output type=local,dest=out \
             .
-          cd out
-          sha256sum *.deb | tee SHA256SUMS
+          test "$(dpkg-deb -f out/libsofia-sip-ua0_*.deb Architecture)" = "${{ matrix.arch }}"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: sofia-sip-bookworm-arm64
-          path: out/
+          name: sofia-sip-bookworm-${{ matrix.arch }}
+          path: out/*.deb
           if-no-files-found: error
 
+  release:
+    needs: deb
+    if: startsWith(github.ref, 'refs/tags/phoneinc-')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sofia-sip-bookworm-*
+          merge-multiple: true
+          path: out
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/phoneinc-')
+        working-directory: out
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" out/*.deb out/SHA256SUMS --title "${{ github.ref_name }}" --notes "sofia-sip $(dpkg-parsechangelog --show-field Version | cut -f1 -d-) with Phone.inc patches, Debian bookworm arm64."
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum *.deb | tee SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag *.deb SHA256SUMS --title "$GITHUB_REF_NAME" --notes "Sofia-SIP with Phone.inc patches, Debian Bookworm arm64 and amd64."
